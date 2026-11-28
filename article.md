@@ -125,6 +125,9 @@ Amazon Chronos did a great job forecasting this real-world dataset. The key diff
 
 
 ```python
+import io
+import zipfile
+from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -134,15 +137,53 @@ from chronos import ChronosPipeline
 def mape(actual, predicted):
     return np.mean(np.abs((actual - predicted) / actual)) * 100
 
-# Load data
-df = pd.read_csv("Ercot_Native_Load_2025 (1).csv")
+def read_ercot_file(path):
+    # ERCOT publishes Native_Load_YYYY.zip containing one .xlsx (older years: .csv)
+    path = Path(path)
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path) as zf:
+            members = [m for m in zf.namelist() if m.lower().endswith((".xlsx", ".xls", ".csv"))]
+            with zf.open(members[0]) as fh:
+                data = io.BytesIO(fh.read())
+        return pd.read_csv(data) if members[0].lower().endswith(".csv") else pd.read_excel(data)
+    if path.suffix.lower() in (".xlsx", ".xls"):
+        return pd.read_excel(path)
+    return pd.read_csv(path)
 
-# Ensure 'Date' column is in datetime format
-df["Date"] = pd.to_datetime(df["Date"])
+def parse_hour_ending(labels):
+    # "Hour Ending" runs 01:00..24:00 in Central time; the repeated fall-back hour has a " DST" suffix
+    s = pd.Series(list(labels), dtype="string").str.strip()
+    dst_flag = s.str.endswith("DST")
+    parts = s.str.replace(r"\s*DST$", "", regex=True).str.extract(r"^(\d{2}/\d{2}/\d{4}) (\d{2}):00$")
+    if parts.isna().any().any():
+        raise ValueError("unrecognised Hour Ending labels")
+    day = pd.to_datetime(parts[0], format="%m/%d/%Y")
+    start_wall = day + pd.to_timedelta(parts[1].astype(int) - 1, unit="h")
+    repeat = start_wall.duplicated(keep="first")
+    if not (repeat == dst_flag).all():
+        raise ValueError("' DST' suffix does not match the repeated hour")
+    start_local = pd.DatetimeIndex(start_wall).tz_localize(
+        "America/Chicago", ambiguous=(~repeat).to_numpy(), nonexistent="raise"
+    )
+    return start_local.tz_convert("UTC") + pd.Timedelta(hours=1)
+
+def load_ercot_native_load(path):
+    raw = read_ercot_file(path)
+    raw = raw[raw["Hour Ending"].notna()].reset_index(drop=True)
+    idx = parse_hour_ending(raw["Hour Ending"])
+    df = raw.drop(columns=["Hour Ending"]).apply(pd.to_numeric, errors="coerce")
+    df.index = pd.DatetimeIndex(idx, name="hour_ending_utc")
+    steps = df.index.to_series().diff().dropna()
+    if df.index.has_duplicates or (steps != pd.Timedelta(hours=1)).any():
+        raise ValueError("index is not unique and strictly hourly")
+    return df
+
+# Load data (ERCOT Native Load file: time column is "Hour Ending", not "Date")
+df = load_ercot_native_load("Native_Load_2025.zip")
 
 # Extract values
 series = df["ERCOT"].values
-dates = df["Date"].values
+dates = df.index.tz_convert("America/Chicago")
 
 # Hold out the last 64 values
 hold_out_length = 64
