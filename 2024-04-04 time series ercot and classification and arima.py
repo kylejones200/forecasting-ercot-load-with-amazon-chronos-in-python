@@ -4,6 +4,7 @@ Magics and shell lines are commented out. Run with a normal Python interpreter."
 
 import itertools
 import warnings
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -13,6 +14,8 @@ from sklearn.metrics import accuracy_score, mean_absolute_error
 from sklearn.model_selection import train_test_split
 from statsmodels.tsa.arima.model import ARIMA
 from statsmodels.tsa.stattools import adfuller
+
+plt.style.use(Path(__file__).with_name("article.mplstyle"))
 
 
 def simulated_time_series_data() -> None:

@@ -4,11 +4,10 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import signalplot
 import torch
 
 np.random.seed(42)
-signalplot.apply(font_family="serif")
+plt.style.use(Path(__file__).resolve().parent.parent / "article.mplstyle")
 
 
 @dataclass
@@ -95,9 +94,6 @@ def main(plot: bool = False):
 
         ax.yaxis.set_major_locator(MaxNLocator(4))
         ax.yaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-        ax.grid(False)
         ax.set_xlabel("")
         if len(y_hist):
             ax.annotate(
@@ -132,7 +128,7 @@ def main(plot: bool = False):
             color="#000000",
         )
         ax.set_title("EIA Net Generation — Chronos forecast Jan–Aug 2025")
-        signalplot.save("eia_chronos_last_fold.png")
+        plt.savefig("eia_chronos_last_fold.png")
 
 
 if __name__ == "__main__":
