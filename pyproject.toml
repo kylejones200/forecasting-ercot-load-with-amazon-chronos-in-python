@@ -10,6 +10,8 @@ dependencies = [
     "pandas>=3.0.3",
     "scikit-learn>=1.8.0",
     "statsmodels>=0.14.6",
+    "chronos-forecasting>=1.5",
+    "torch>=2.2",
 ]
 
 [tool.pytest.ini_options]
